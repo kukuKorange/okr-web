@@ -1,0 +1,1 @@
+import{u as c,aW as g}from"./index-BNoG1JI6.js";function f(){const o=c(),t=g();async function e(u,n){await o.loginAction(u,n),t.push("/home")}async function s(u,n,i,a){await o.registerAction(u,n,i,a),t.push("/home")}function r(){o.logout(),t.push("/login")}return{login:e,register:s,logout:r}}export{f as u};

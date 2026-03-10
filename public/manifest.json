@@ -1,0 +1,16 @@
+{
+  "name": "GoalTrack - 目标追踪",
+  "short_name": "GoalTrack",
+  "description": "个人与家庭的目标管理和习惯养成工具",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#4f46e5",
+  "icons": [
+    {
+      "src": "/vite.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
