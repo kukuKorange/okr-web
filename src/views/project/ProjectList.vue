@@ -10,59 +10,45 @@
 
       <van-tabs v-model:active="activeTab" shrink @change="loadProjects">
         <van-tab title="全部" name="" />
-        <van-tab title="进行中" name="in_progress" />
-        <van-tab title="规划中" name="planning" />
-        <van-tab title="已完成" name="completed" />
+        <van-tab v-for="s in statusTabs" :key="s.value" :name="s.value">
+          <template #title>
+            <div class="flex items-center gap-1">
+              <span class="w-2 h-2 rounded-full" :style="{ backgroundColor: s.dotColor }"></span>
+              {{ s.label }}
+            </div>
+          </template>
+        </van-tab>
       </van-tabs>
     </div>
 
     <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
-      <div class="px-4 mt-3 space-y-3">
-        <div
-          v-for="p in projectStore.projects"
-          :key="p.id"
-          class="card cursor-pointer active:scale-[0.98] transition-transform"
-          @click="$router.push(`/projects/${p.id}`)"
-        >
-          <div class="flex items-start gap-3">
-            <div class="text-2xl w-10 h-10 rounded-lg flex items-center justify-center" :style="{ backgroundColor: p.color + '15' }">
-              {{ p.icon }}
+      <div class="px-4 mt-3">
+        <!-- Grouped view when "全部" tab is selected -->
+        <template v-if="activeTab === ''">
+          <div v-for="group in groupedProjects" :key="group.status" class="mb-5">
+            <div class="flex items-center gap-2 mb-2">
+              <span class="w-2 h-2 rounded-full" :style="{ backgroundColor: statusDotColor(group.status) }"></span>
+              <span class="text-sm font-semibold text-gray-600 dark:text-gray-300">{{ statusLabel(group.status) }}</span>
+              <span class="text-xs text-gray-400 bg-gray-100 dark:bg-gray-700 px-1.5 rounded-full">
+                {{ group.projects.length }}
+              </span>
             </div>
-            <div class="flex-1 min-w-0">
-              <div class="flex items-center justify-between">
-                <h3 class="font-semibold text-gray-800 dark:text-white truncate">{{ p.title }}</h3>
-                <span class="text-xs px-2 py-0.5 rounded-full" :class="statusClass(p.status)">
-                  {{ statusLabel(p.status) }}
-                </span>
-              </div>
-              <p v-if="p.description" class="text-xs text-gray-400 mt-1 line-clamp-1">{{ p.description }}</p>
-
-              <!-- Progress -->
-              <div class="mt-2">
-                <div class="flex items-center justify-between text-xs text-gray-400 mb-1">
-                  <span>{{ p.task_stats?.done || 0 }} / {{ p.task_stats?.total || 0 }} 任务</span>
-                  <span class="font-semibold" :style="{ color: p.color }">{{ Math.round(p.progress) }}%</span>
-                </div>
-                <ProgressBar :progress="p.progress" :color="p.color" />
-              </div>
-
-              <!-- Meta -->
-              <div class="flex items-center gap-3 mt-2 text-xs text-gray-400">
-                <span v-if="p.task_stats?.in_progress" class="flex items-center gap-1">
-                  <span class="w-1.5 h-1.5 rounded-full bg-blue-400"></span>
-                  {{ p.task_stats.in_progress }} 进行中
-                </span>
-                <span v-if="p.deadline" :class="isOverdue(p.deadline) ? 'text-red-400' : ''">
-                  截止 {{ formatDeadline(p.deadline) }}
-                </span>
-                <span class="flex items-center gap-1">
-                  <span class="w-1.5 h-1.5 rounded-full" :class="priorityDot(p.priority)"></span>
-                  {{ ['', '低', '中', '高'][p.priority] }}优先级
-                </span>
-              </div>
+            <div class="space-y-3">
+              <ProjectCard v-for="p in group.projects" :key="p.id" :project="p" @click="$router.push(`/projects/${p.id}`)" />
             </div>
           </div>
-        </div>
+        </template>
+        <!-- Flat list for filtered view -->
+        <template v-else>
+          <div class="space-y-3">
+            <ProjectCard
+              v-for="p in projectStore.projects"
+              :key="p.id"
+              :project="p"
+              @click="$router.push(`/projects/${p.id}`)"
+            />
+          </div>
+        </template>
 
         <EmptyState
           v-if="!projectStore.projects.length && !projectStore.loading"
@@ -91,7 +77,9 @@
             </div>
           </template>
         </van-field>
+        <van-field label="初始状态" is-link readonly :model-value="statusLabel(form.status)" @click="showInitStatusPicker = true" />
         <van-field label="优先级" is-link readonly :model-value="['', '低', '中', '高'][form.priority]" @click="showPriorityPicker = true" />
+        <van-field v-model="form.start_date" label="开始日期" is-link readonly placeholder="选填" @click="showStartPicker = true" />
         <van-field v-model="form.deadline" label="截止日期" is-link readonly placeholder="选填" @click="showDatePicker = true" />
         <van-button type="primary" block round color="#4f46e5" class="mt-4" :loading="creating" @click="handleCreate">
           创建
@@ -99,11 +87,26 @@
       </div>
     </van-popup>
 
+    <van-popup v-model:show="showInitStatusPicker" position="bottom" round>
+      <van-picker
+        :columns="initStatusColumns"
+        @confirm="({ selectedValues }: any) => { form.status = selectedValues[0]; showInitStatusPicker = false }"
+        @cancel="showInitStatusPicker = false"
+      />
+    </van-popup>
+
     <van-popup v-model:show="showPriorityPicker" position="bottom" round>
       <van-picker
         :columns="priorityColumns"
         @confirm="({ selectedValues }: any) => { form.priority = selectedValues[0]; showPriorityPicker = false }"
         @cancel="showPriorityPicker = false"
+      />
+    </van-popup>
+
+    <van-popup v-model:show="showStartPicker" position="bottom" round>
+      <van-date-picker
+        @confirm="({ selectedValues }: any) => { form.start_date = selectedValues.join('-'); showStartPicker = false }"
+        @cancel="showStartPicker = false"
       />
     </van-popup>
 
@@ -118,32 +121,65 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { showToast } from 'vant'
 import { useProjectStore } from '@/stores/project'
-import ProgressBar from '@/components/ProgressBar.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import ProjectCard from './ProjectCard.vue'
 
 const projectStore = useProjectStore()
 const activeTab = ref('')
 const showCreate = ref(false)
+
+const statusTabs = [
+  { value: 'to_discuss', label: '待讨论', dotColor: '#a78bfa' },
+  { value: 'pending', label: '待启动', dotColor: '#f59e0b' },
+  { value: 'planning', label: '规划中', dotColor: '#6b7280' },
+  { value: 'in_progress', label: '开发中', dotColor: '#3b82f6' },
+  { value: 'completed', label: '已完成', dotColor: '#10b981' },
+]
+
+const statusOrder = ['in_progress', 'planning', 'pending', 'to_discuss', 'completed']
 
 const priorityColumns = [
   { text: '低优先级', value: 1 },
   { text: '中优先级', value: 2 },
   { text: '高优先级', value: 3 },
 ]
+
+const initStatusColumns = [
+  { text: '待讨论', value: 'to_discuss' },
+  { text: '待启动', value: 'pending' },
+  { text: '规划中', value: 'planning' },
+  { text: '开发中', value: 'in_progress' },
+]
+
 const creating = ref(false)
 const refreshing = ref(false)
 const showPriorityPicker = ref(false)
 const showDatePicker = ref(false)
+const showStartPicker = ref(false)
+const showInitStatusPicker = ref(false)
 
 const form = ref({
   title: '',
   description: '',
   icon: '📋',
+  status: 'planning',
   priority: 2,
+  start_date: '',
   deadline: '',
+})
+
+const groupedProjects = computed(() => {
+  const map = new Map<string, any[]>()
+  for (const p of projectStore.projects) {
+    if (!map.has(p.status)) map.set(p.status, [])
+    map.get(p.status)!.push(p)
+  }
+  return statusOrder
+    .filter(s => map.has(s))
+    .map(s => ({ status: s, projects: map.get(s)! }))
 })
 
 onMounted(() => loadProjects())
@@ -158,30 +194,27 @@ async function onRefresh() {
 }
 
 function statusLabel(s: string) {
-  return { planning: '规划中', in_progress: '进行中', completed: '已完成', archived: '已归档' }[s] || s
+  const labels: Record<string, string> = {
+    to_discuss: '待讨论',
+    pending: '待启动',
+    planning: '规划中',
+    in_progress: '开发中',
+    completed: '已完成',
+    archived: '已归档',
+  }
+  return labels[s] || s
 }
 
-function statusClass(s: string) {
-  return {
-    planning: 'bg-gray-100 text-gray-500',
-    in_progress: 'bg-blue-50 text-blue-600',
-    completed: 'bg-green-50 text-green-600',
-    archived: 'bg-gray-100 text-gray-400',
-  }[s] || ''
-}
-
-function priorityDot(p: number) {
-  return ['', 'bg-gray-300', 'bg-yellow-400', 'bg-red-400'][p]
-}
-
-function formatDeadline(d: string) {
-  if (!d) return ''
-  return d.slice(0, 10)
-}
-
-function isOverdue(d: string) {
-  if (!d) return false
-  return new Date(d) < new Date()
+function statusDotColor(s: string) {
+  const colors: Record<string, string> = {
+    to_discuss: '#a78bfa',
+    pending: '#f59e0b',
+    planning: '#6b7280',
+    in_progress: '#3b82f6',
+    completed: '#10b981',
+    archived: '#9ca3af',
+  }
+  return colors[s] || '#6b7280'
 }
 
 async function handleCreate() {
@@ -190,24 +223,15 @@ async function handleCreate() {
   try {
     await projectStore.createProject({
       ...form.value,
-      status: 'planning',
+      start_date: form.value.start_date || undefined,
       deadline: form.value.deadline || undefined,
     })
     showToast('创建成功')
     showCreate.value = false
-    form.value = { title: '', description: '', icon: '📋', priority: 2, deadline: '' }
+    form.value = { title: '', description: '', icon: '📋', status: 'planning', priority: 2, start_date: '', deadline: '' }
     loadProjects()
   } finally {
     creating.value = false
   }
 }
 </script>
-
-<style scoped>
-.line-clamp-1 {
-  display: -webkit-box;
-  -webkit-line-clamp: 1;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-</style>
